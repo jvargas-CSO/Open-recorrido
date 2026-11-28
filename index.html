@@ -5,19 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Recorrido OPEN</title>
 <link rel="icon" href="assets/favicon.png">
+<link rel="preload" as="image" href="assets/minerva.jpg">
+<meta name="theme-color" content="#001f33">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/styles.css?v=20261128b">
 </head>
 <body>
-<div id="splash" aria-hidden="true">
-  <div class="splash-logo-wrap">
-    <div class="splash-ring"></div>
-    <div class="splash-ring r2"></div>
-    <img class="splash-logo" src="assets/open-logo.png" alt="">
+<div id="splash">
+  <div class="splash-foto"></div>
+  <div class="splash-velo"></div>
+  <div class="splash-destello"></div>
+  <div class="splash-particulas" id="splash-particulas"></div>
+  <div class="splash-ciudad"><span>Guadalajara</span></div>
+  <div class="splash-contenido">
+    <div class="splash-logo-wrap">
+      <div class="splash-ring"></div>
+      <div class="splash-ring r2"></div>
+      <img class="splash-logo" src="assets/open-logo.png" alt="OPEN">
+    </div>
+    <div class="splash-titulo" aria-label="Recorrido">
+      <span>R</span><span>E</span><span>C</span><span>O</span><span>R</span><span>R</span><span>I</span><span>D</span><span>O</span>
+    </div>
+    <div class="splash-linea"></div>
+    <div class="splash-slogan">Abre la ciudad a tu marca.</div>
+    <button class="splash-iniciar" id="splash-iniciar">Iniciar</button>
   </div>
-  <div class="splash-titulo">RECORRIDO</div>
-  <div class="splash-slogan" id="splash-slogan">Abre la ciudad a tu marca.</div>
-  <button class="splash-iniciar" id="splash-iniciar">Iniciar</button>
 </div>
 <script>
   try { if (sessionStorage.getItem('splash_visto')) document.getElementById('splash').remove(); } catch (e) {}
@@ -122,8 +134,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="js/config.js"></script>
-<script src="js/trafico_piloto.js"></script>
-<script src="js/app.js"></script>
+<script src="js/config.js?v=20261128b"></script>
+<script src="js/trafico_piloto.js?v=20261128b"></script>
+<script src="js/app.js?v=20261128b"></script>
 </body>
 </html>

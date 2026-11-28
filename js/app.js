@@ -497,11 +497,22 @@
     if (!s || s.classList.contains('salida')) return;
     s.classList.add('salida');
     try { sessionStorage.setItem('splash_visto', '1'); } catch (e) {}
-    setTimeout(function () { s.remove(); }, 550);
+    setTimeout(function () { s.remove(); }, 1100);
   }
 
   function initSplash() {
     if (!document.getElementById('splash')) return;
+    var cont = document.getElementById('splash-particulas');
+    for (var i = 0; i < 22; i++) {
+      var p = document.createElement('i');
+      var size = 2 + Math.random() * 4;
+      p.style.width = p.style.height = size + 'px';
+      p.style.left = (Math.random() * 100) + '%';
+      p.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px');
+      p.style.animationDuration = (7 + Math.random() * 7) + 's';
+      p.style.animationDelay = (1 + Math.random() * 6) + 's';
+      cont.appendChild(p);
+    }
     document.getElementById('splash-iniciar').addEventListener('click', cerrarSplash);
   }
 
