@@ -68,7 +68,41 @@
       if (e.key === 'Enter') buscarSitios();
     });
     document.getElementById('btn-crear-recorrido').addEventListener('click', crearRecorridoAdmin);
+    document.getElementById('btn-masivo').addEventListener('click', cargaMasiva);
     renderSeleccionChips();
+  }
+
+  function cargaMasiva() {
+    var items = document.getElementById('q-masivo').value.split(/[\s,;]+/).filter(Boolean);
+    var out = document.getElementById('masivo-resultado');
+    var btn = document.getElementById('btn-masivo');
+    if (!items.length) { toast('Pega al menos un ID o link.'); return; }
+    btn.disabled = true;
+    out.textContent = 'Buscando ' + items.length + ' sitios…';
+    apiPost('buscarPorIds', { items: items }).then(function (res) {
+      var nuevos = 0;
+      res.encontrados.forEach(function (s) {
+        if (!state.seleccionAdmin[s['ID OPEN']]) nuevos++;
+        state.seleccionAdmin[s['ID OPEN']] = s;
+      });
+      renderSeleccionChips();
+      out.innerHTML = '';
+      var ok = document.createElement('div');
+      ok.textContent = '✅ ' + nuevos + ' sitios agregados' +
+        (res.encontrados.length > nuevos ? ' (' + (res.encontrados.length - nuevos) + ' ya estaban)' : '') + '.';
+      out.appendChild(ok);
+      if (res.noEncontrados.length) {
+        var no = document.createElement('div');
+        no.style.color = 'var(--pink-dark)';
+        no.textContent = '⚠️ No encontrados: ' + res.noEncontrados.join(', ');
+        out.appendChild(no);
+        document.getElementById('q-masivo').value = res.noEncontrados.join('\n');
+      } else {
+        document.getElementById('q-masivo').value = '';
+      }
+    }).catch(function (err) {
+      out.textContent = 'Error: ' + err.message;
+    }).then(function () { btn.disabled = false; });
   }
 
   function buscarSitios() {
@@ -468,8 +502,7 @@
 
   function initSplash() {
     if (!document.getElementById('splash')) return;
-    document.getElementById('splash').addEventListener('click', cerrarSplash);
-    setTimeout(cerrarSplash, 2800);
+    document.getElementById('splash-iniciar').addEventListener('click', cerrarSplash);
   }
 
   document.addEventListener('DOMContentLoaded', function () {

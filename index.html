@@ -17,6 +17,7 @@
   </div>
   <div class="splash-titulo">RECORRIDO</div>
   <div class="splash-slogan" id="splash-slogan">Abre la ciudad a tu marca.</div>
+  <button class="splash-iniciar" id="splash-iniciar">Iniciar</button>
 </div>
 <script>
   try { if (sessionStorage.getItem('splash_visto')) document.getElementById('splash').remove(); } catch (e) {}
@@ -37,6 +38,11 @@
         <input type="text" id="q-texto" placeholder="ej. OPEN-PV4, aeropuerto, panorámica, Zapopan...">
         <button class="btn-primary" id="btn-buscar">Buscar sitios</button>
         <div class="resultados-lista" id="resultados-lista"></div>
+
+        <label style="margin-top:18px;">Carga masiva: pega varios IDs o links de fichas (separados por coma, espacio o renglón)</label>
+        <textarea id="q-masivo" class="notas" placeholder="OPEN-PV00-93, OPEN-PV00-95, https://drive.google.com/open?id=..."></textarea>
+        <button class="btn-secondary" id="btn-masivo" style="margin-top:8px;">Agregar todos</button>
+        <div id="masivo-resultado" class="detalle" style="font-size:12px; margin-top:8px;"></div>
       </div>
 
       <div class="admin-card">
