@@ -30,6 +30,53 @@ html, body {
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .view.active { display: flex; }
 
+/* ---------- Splash de entrada ---------- */
+#splash {
+  position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #0a5486 0%, var(--open-azul) 55%, #001f33 100%);
+  perspective: 900px; cursor: pointer;
+}
+#splash.salida { animation: splash-out 0.5s ease forwards; }
+.splash-logo-wrap { position: relative; width: 140px; height: 140px; }
+.splash-logo {
+  width: 140px; height: 140px; position: relative; z-index: 2; display: block;
+  animation: logo-jano 1.3s cubic-bezier(.2,.8,.25,1.1) both;
+  filter: drop-shadow(0 10px 24px rgba(0,0,0,0.45));
+}
+.splash-ring {
+  position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--open-dorado);
+  opacity: 0; animation: ring-pulse 1.6s ease-out 0.9s both;
+}
+.splash-ring.r2 { animation-delay: 1.15s; }
+.splash-titulo {
+  margin-top: 26px; color: var(--open-dorado); font-weight: 900; font-size: 22px;
+  letter-spacing: 0.32em; padding-left: 0.32em;
+  animation: sube 0.6s ease 1.0s both;
+}
+.splash-slogan {
+  margin-top: 10px; color: #fff; font-size: 15px; opacity: 0.9; letter-spacing: 0.04em;
+  animation: sube 0.6s ease 1.35s both;
+}
+@keyframes logo-jano {
+  0%   { transform: scale(0.3) rotateY(-540deg); opacity: 0; }
+  60%  { opacity: 1; }
+  100% { transform: scale(1) rotateY(0); opacity: 1; }
+}
+@keyframes ring-pulse {
+  0%   { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes sube {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+@keyframes splash-out { to { opacity: 0; transform: scale(1.04); visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo, .splash-titulo, .splash-slogan, .splash-ring { animation-duration: 0.01s; animation-delay: 0s; }
+}
+@media print { #splash { display: none; } }
+
 /* ---------- Topbar ---------- */
 .topbar {
   display: flex;

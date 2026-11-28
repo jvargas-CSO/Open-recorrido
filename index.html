@@ -9,6 +9,18 @@
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <div class="splash-logo-wrap">
+    <div class="splash-ring"></div>
+    <div class="splash-ring r2"></div>
+    <img class="splash-logo" src="assets/open-logo.png" alt="">
+  </div>
+  <div class="splash-titulo">RECORRIDO</div>
+  <div class="splash-slogan" id="splash-slogan">Elige dónde te van a ver.</div>
+</div>
+<script>
+  try { if (sessionStorage.getItem('splash_visto')) document.getElementById('splash').remove(); } catch (e) {}
+</script>
 <div id="app">
 
   <!-- ===================== VISTA: ADMIN (ejecutivo arma el recorrido) ===================== -->

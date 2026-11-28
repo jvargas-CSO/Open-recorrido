@@ -458,7 +458,22 @@
 
   // ===================== Arranque =====================
 
+  function cerrarSplash() {
+    var s = document.getElementById('splash');
+    if (!s || s.classList.contains('salida')) return;
+    s.classList.add('salida');
+    try { sessionStorage.setItem('splash_visto', '1'); } catch (e) {}
+    setTimeout(function () { s.remove(); }, 550);
+  }
+
+  function initSplash() {
+    if (!document.getElementById('splash')) return;
+    document.getElementById('splash').addEventListener('click', cerrarSplash);
+    setTimeout(cerrarSplash, 2800);
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    initSplash();
     document.getElementById('btn-imprimir').addEventListener('click', function () { window.print(); });
 
     var params = new URLSearchParams(location.search);
