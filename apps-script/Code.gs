@@ -80,6 +80,7 @@ function doGet(e) {
 function routeAction(action, payload) {
   switch (action) {
     case 'buscarSitios': return buscarSitios(payload);
+    case 'buscarPorIds': return buscarPorIds(payload);
     case 'crearRecorrido': return crearRecorrido(payload);
     case 'getRecorrido': return getRecorrido(payload);
     case 'guardarRespuesta': return guardarRespuesta(payload);
@@ -132,26 +133,62 @@ function isoNow() {
 // ===================== INVENTARIO (lectura externa, solo lectura) =====================
 
 // Fila 3 del tab "Inventario" trae los encabezados reales (las filas 1-2 son titulos de
-// seccion agrupados). Nunca se expone Tarifa/Descuento/Costo: este app es para usarse
-// frente al cliente durante el recorrido, no para negociar precio ahi mismo.
-var CAMPOS_EXCLUIDOS_CLIENTE = ['Tarifa Proveedor', 'Descuento Proveedor %', 'Descuento Proveedor $', 'Tarifa con Descuento', 'Cuenta Costo'];
+// seccion agrupados). Lista blanca: solo viajan al celular las columnas que la app usa.
+// El Inventario trae tarifas, costos y datos del proveedor (nombre, contacto, telefono,
+// e-mail) que nunca deben llegar al cliente, y una columna nueva tampoco debe colarse sola.
+var CAMPOS_APP = ['ID OPEN', 'Medio', 'Soporte', 'Vista', 'Estado', 'Ciudad o Localidad', 'URL',
+  'Domicilio', 'Referencia', 'Latitud', 'Longitud', '# de Medios', 'Material', 'Base', 'Altura',
+  'Total M2', 'Pixeles', 'Duración del spot', 'Vigencia'];
+
+// Leer el Inventario completo tarda ~7 s; se guarda en cache 30 min (en trozos, porque
+// CacheService acepta maximo 100 KB por valor).
+var CACHE_SEGUNDOS = 1800;
+var CACHE_TROZO = 40000;
 
 function catalogoInventario() {
+  var cache = CacheService.getScriptCache();
+  var n = Number(cache.get('catalogo_n') || 0);
+  if (n) {
+    var keys = [];
+    for (var i = 0; i < n; i++) keys.push('catalogo_' + i);
+    var partes = cache.getAll(keys);
+    if (Object.keys(partes).length === n) {
+      return JSON.parse(keys.map(function (k) { return partes[k]; }).join(''));
+    }
+  }
+  var rows = leerInventario();
+  var json = JSON.stringify(rows);
+  var trozos = {}, k = 0;
+  for (var p = 0; p < json.length; p += CACHE_TROZO) trozos['catalogo_' + (k++)] = json.substr(p, CACHE_TROZO);
+  try {
+    cache.putAll(trozos, CACHE_SEGUNDOS);
+    cache.put('catalogo_n', String(k), CACHE_SEGUNDOS);
+  } catch (e) {
+    // Si el cache no acepta el tamano, la app sigue funcionando, solo que lenta.
+  }
+  return rows;
+}
+
+function leerInventario() {
   var ss = SpreadsheetApp.openById(INVENTARIO_SHEET_ID);
   var sheet = ss.getSheetByName(INVENTARIO_TAB);
   var values = sheet.getDataRange().getValues();
-  var headers = values[2]; // fila 3 (indice 2)
+  var headers = values[2].map(function (h) { return String(h || '').trim(); }); // fila 3 (indice 2)
+  // La primera columna SIEMPRE es el ID OPEN por el esquema del Inventario, pase lo que
+  // pase en la celda de encabezado (alguien puede escribir cualquier cosa ahi por error,
+  // como paso el 2026-11-24: la celda A3 quedo con un texto que no era "ID OPEN"). Forzar
+  // el nombre aqui evita que Recorrido se rompa por un typo en el Sheet maestro.
+  headers[0] = 'ID OPEN';
+  var columnas = [];
+  headers.forEach(function (h, idx) { if (CAMPOS_APP.indexOf(h) !== -1) columnas.push([h, idx]); });
   var rows = [];
   for (var i = 3; i < values.length; i++) {
     var fila = values[i];
     if (!fila[0]) continue; // sin ID OPEN, fila vacia o de relleno
     var obj = {};
-    headers.forEach(function (h, idx) {
-      // Algunos encabezados del Inventario traen espacios de mas (ej. "Latitud "):
-      // se recortan aqui para que el resto del backend/frontend use nombres limpios.
-      var key = String(h || '').trim();
-      if (!key || CAMPOS_EXCLUIDOS_CLIENTE.indexOf(key) !== -1) return;
-      obj[key] = fila[idx];
+    columnas.forEach(function (c) {
+      var v = fila[c[1]];
+      if (v !== '' && v !== null) obj[c[0]] = v;
     });
     rows.push(obj);
   }
@@ -172,6 +209,34 @@ function buscarSitios(payload) {
       s['Referencia'], s['Ciudad o Localidad'], s['Estado']].join(' ').toLowerCase();
     return texto.indexOf(query) !== -1;
   }).slice(0, 300);
+}
+
+function driveIdDe(texto) {
+  var m = String(texto || '').match(/(?:\/d\/|[?&]id=)([-\w]{20,})/);
+  return m ? m[1] : null;
+}
+
+// Carga masiva: recibe una lista de IDs OPEN y/o links de Drive de las fichas.
+function buscarPorIds(payload) {
+  var items = payload.items || [];
+  var porId = {}, porDrive = {};
+  catalogoInventario().forEach(function (s) {
+    porId[String(s['ID OPEN']).trim().toUpperCase()] = s;
+    var d = driveIdDe(s['URL']);
+    if (d) porDrive[d] = s;
+  });
+  var encontrados = [], noEncontrados = [], vistos = {};
+  items.forEach(function (raw) {
+    var item = String(raw || '').trim();
+    if (!item) return;
+    var d = driveIdDe(item);
+    var s = d ? porDrive[d] : porId[item.toUpperCase()];
+    if (!s) { noEncontrados.push(item); return; }
+    if (vistos[s['ID OPEN']]) return;
+    vistos[s['ID OPEN']] = true;
+    encontrados.push(s);
+  });
+  return { encontrados: encontrados, noEncontrados: noEncontrados };
 }
 
 // ===================== RECORRIDOS =====================

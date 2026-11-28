@@ -563,7 +563,7 @@
     var cuentas = {};
     state.sitios.forEach(function (sitio) {
       if (estadoDe(sitio['ID OPEN']) !== 'like') return;
-      [sitio['Categorías '] || sitio['Tipo Categoría'], sitio['Vista'], sitio['Medio']].forEach(function (tag) {
+      [sitio['Medio'], sitio['Soporte'], sitio['Vista']].forEach(function (tag) {
         if (!tag) return;
         cuentas[tag] = (cuentas[tag] || 0) + 1;
       });
