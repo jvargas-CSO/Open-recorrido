@@ -51,14 +51,6 @@
     setTimeout(function () { t.classList.remove('show'); }, 2200);
   }
 
-  function pedirAutor() {
-    var guardado = localStorage.getItem('recorrido_autor');
-    if (guardado) return guardado;
-    var nombre = prompt('¿Cuál es tu nombre? (para identificar tus notas en el recorrido)') || 'Invitado';
-    localStorage.setItem('recorrido_autor', nombre);
-    return nombre;
-  }
-
   // ===================== ADMIN: seleccion de sitios =====================
 
   function initAdmin() {
@@ -197,41 +189,106 @@
 
   // ===================== RECORRIDO: mapa + swipe =====================
 
+  // Esri sirve estos tiles sin API key (OSM y CartoDB ya bloquean este uso).
+  var TILES = {
+    mapa: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+    ],
+    satelite: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+    ]
+  };
+  var SVG_CORAZON = '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.6-4.6-9.5-9.3C1 7.6 3.3 4 6.8 4c2 0 3.5 1.1 5.2 3.1C13.7 5.1 15.2 4 17.2 4c3.5 0 5.8 3.6 4.3 7.2-1.9 4.7-9.5 9.3-9.5 9.3z"/></svg>';
+  var SVG_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var SVG_UBICACION = '<svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>';
+  var ETIQUETA_ESTADO = { like: 'Me gusta', duda: 'Lo pienso', dislike: 'No', '': 'Pendiente' };
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function medioDe(s) { return [s['Medio'], s['Soporte'], s['Vista']].filter(Boolean).join(' · '); }
+  function direccionDe(s) {
+    return [s['Domicilio'] || s['Referencia'], s['Ciudad o Localidad']].filter(Boolean).join(', ')
+      .replace(/\s*,(\s*,)+/g, ',').replace(/\s+/g, ' ').trim();
+  }
+  function fechaLegible(v) {
+    if (!v || !/^\d{4}-\d{2}-\d{2}T/.test(String(v))) return v;
+    return new Date(v).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function indexDe(idOpen) {
+    for (var i = 0; i < state.sitios.length; i++) if (state.sitios[i]['ID OPEN'] === idOpen) return i;
+    return -1;
+  }
+
   function initRecorrido(recorridoId) {
     state.recorridoId = recorridoId;
-    state.autor = pedirAutor();
     showView('view-recorrido');
+    pedirAutor();
 
     apiGet('getRecorrido', { recorrido_id: recorridoId }).then(function (data) {
       state.sitios = data.sitios;
+      state.nombreCliente = data.nombre_cliente;
       (data.respuestas || []).forEach(function (r) {
         state.respuestas[r.id_open] = { like: r.like, notas: r.notas };
       });
       document.getElementById('nombre-cliente-top').textContent = data.nombre_cliente;
+      document.title = 'Recorrido · ' + data.nombre_cliente;
       renderMapa();
       renderPerfil();
       actualizarProgreso();
+      document.getElementById('rec-cargando').classList.add('oculto');
     }).catch(function (err) {
-      document.body.innerHTML = '<div style="padding:40px;text-align:center;font-family:sans-serif;">' +
-        'No se pudo cargar el recorrido.<br>' + err.message + '</div>';
+      var c = document.getElementById('rec-cargando');
+      c.classList.add('error');
+      c.textContent = 'No se pudo cargar el recorrido. ' + err.message;
     });
 
     document.getElementById('btn-finalizar').addEventListener('click', finalizarRecorrido);
     document.getElementById('btn-cerrar-ficha').addEventListener('click', cerrarFicha);
-    document.getElementById('btn-like').addEventListener('click', function () { marcarLike(true); });
-    document.getElementById('btn-dislike').addEventListener('click', function () { marcarLike(false); });
-    document.getElementById('btn-duda').addEventListener('click', function () { marcarLike('duda'); });
-    document.getElementById('ficha-notas').addEventListener('input', debounce(guardarNotas, 700));
-    document.getElementById('btn-ver-lista').addEventListener('click', toggleLista);
+    document.getElementById('ficha-overlay').addEventListener('click', function (e) {
+      if (e.target.id === 'ficha-overlay') cerrarFicha();
+    });
+    document.addEventListener('keyup', function (e) { if (e.key === 'Escape') cerrarFicha(); });
+    document.getElementById('btn-like').addEventListener('click', function () { marcarLike(true, this); });
+    document.getElementById('btn-dislike').addEventListener('click', function () { marcarLike(false, this); });
+    document.getElementById('btn-duda').addEventListener('click', function () { marcarLike('duda', this); });
+    var guardarConPausa = debounce(guardarNotas, 700);
+    document.getElementById('ficha-notas').addEventListener('input', function () {
+      document.getElementById('notas-estado').textContent = 'Guardando…';
+      guardarConPausa();
+    });
+    document.getElementById('btn-siguiente').addEventListener('click', siguienteParada);
+    document.getElementById('btn-satelite').addEventListener('click', function () {
+      ponerCapa(state.capaActual === 'mapa' ? 'satelite' : 'mapa');
+    });
+    document.querySelectorAll('.segmento button').forEach(function (b) {
+      b.addEventListener('click', function () { setVista(b.getAttribute('data-vista')); });
+    });
+    document.getElementById('btn-volver-mapa').addEventListener('click', function () {
+      showView('view-recorrido');
+      if (state.map) setTimeout(function () { state.map.invalidateSize(); }, 50);
+    });
   }
 
-  function emojiPorMedio(sitio) {
-    var m = String(sitio['Medio'] || '').toLowerCase();
-    if (m.indexOf('pantalla') !== -1 || m.indexOf('digital') !== -1) return '📺';
-    if (m.indexOf('aeropuerto') !== -1) return '✈️';
-    if (m.indexOf('unipolar') !== -1 || m.indexOf('valla') !== -1) return '🪧';
-    if (m.indexOf('transporte') !== -1 || m.indexOf('parabus') !== -1) return '🚌';
-    return '📍';
+  function pedirAutor() {
+    var guardado = null;
+    try { guardado = localStorage.getItem('recorrido_autor'); } catch (e) {}
+    if (guardado) { state.autor = guardado; return; }
+    var modal = document.getElementById('modal-nombre');
+    var input = document.getElementById('input-nombre');
+    modal.classList.add('active');
+    function listo() {
+      state.autor = input.value.trim() || 'Invitado';
+      try { localStorage.setItem('recorrido_autor', state.autor); } catch (e) {}
+      modal.classList.remove('active');
+    }
+    document.getElementById('btn-nombre').addEventListener('click', listo);
+    input.addEventListener('keyup', function (e) { if (e.key === 'Enter') listo(); });
   }
 
   // Tri-estado: true/'true' = like, false/'false' = dislike, 'duda' = "tengo que pensarlo
@@ -243,131 +300,224 @@
     return (r.like === true || r.like === 'true') ? 'like' : 'dislike';
   }
 
-  function claseLike(idOpen) {
-    var estado = estadoDe(idOpen);
-    if (estado === 'like') return 'liked';
-    if (estado === 'dislike') return 'disliked';
-    if (estado === 'duda') return 'duda';
-    return '';
+  function ponerCapa(tipo) {
+    (state.capas || []).forEach(function (c) { state.map.removeLayer(c); });
+    state.capas = TILES[tipo].map(function (url) {
+      return L.tileLayer(url, { attribution: 'Tiles © Esri', maxZoom: 19 }).addTo(state.map);
+    });
+    state.capaActual = tipo;
+    document.getElementById('btn-satelite').textContent = tipo === 'mapa' ? 'Satélite' : 'Mapa';
+    document.getElementById('map').classList.toggle('es-satelite', tipo === 'satelite');
   }
 
-  function iconoEstado(idOpen) {
+  function contenidoPin(idOpen, i) {
     var estado = estadoDe(idOpen);
-    if (estado === 'like') return '❤️';
-    if (estado === 'dislike') return '👎';
-    if (estado === 'duda') return '🤔';
-    return '⚪️';
+    if (estado === 'like') return SVG_CORAZON;
+    if (estado === 'dislike') return SVG_X;
+    if (estado === 'duda') return '?';
+    return String(i + 1);
+  }
+
+  function clasePin(idOpen) {
+    return 'pin ' + (estadoDe(idOpen) || 'pendiente') + (state.fichaActivaId === idOpen ? ' activo' : '');
   }
 
   function renderMapa() {
-    state.map = L.map('map', { zoomControl: true }).setView([20.6597, -103.3496], 12);
-    // OpenStreetMap.org bloquea su tile server para apps fuera de uso evaluativo (y desde
-    // file:// sin Referer, lo bloquea seguro). CartoDB tambien empezo a pedir API key en su
-    // capa gratuita. Esri/ArcGIS si sirve tiles gratis sin registro para este tipo de uso.
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      attribution: 'Tiles © Esri — Source: Esri, HERE, Garmin, USGS, NGA, EPA, NPS',
-      maxZoom: 19
-    }).addTo(state.map);
+    state.map = L.map('map', { zoomControl: false }).setView([20.6597, -103.3496], 12);
+    state.map.attributionControl.setPrefix(false);
+    ponerCapa('mapa');
 
-    var bounds = [];
-    state.sitios.forEach(function (sitio) {
+    var puntos = [];
+    state.sitios.forEach(function (sitio, i) {
       var lat = parseFloat(sitio['Latitud']);
       var lon = parseFloat(sitio['Longitud']);
       if (!lat || !lon) return;
       var idOpen = sitio['ID OPEN'];
       var icon = L.divIcon({
-        className: '',
-        html: '<div class="pin-emoji ' + claseLike(idOpen) + '" id="pin-' + idOpen + '">' + emojiPorMedio(sitio) + '</div>',
-        iconSize: [30, 30]
+        className: 'pin-wrap',
+        html: '<div class="' + clasePin(idOpen) + '" id="pin-' + esc(idOpen) + '" style="animation-delay:' + (250 + i * 90) + 'ms">' +
+          '<span>' + contenidoPin(idOpen, i) + '</span></div>',
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
       });
-      var marker = L.marker([lat, lon], { icon: icon }).addTo(state.map);
+      var marker = L.marker([lat, lon], { icon: icon, riseOnHover: true }).addTo(state.map);
       marker.on('click', function () { abrirFicha(idOpen); });
       state.markers[idOpen] = marker;
-      bounds.push([lat, lon]);
+      puntos.push([lat, lon]);
     });
-    if (bounds.length) state.map.fitBounds(bounds, { padding: [30, 30] });
+    if (puntos.length > 1) {
+      L.polyline(puntos, {
+        color: '#d6c5a3', weight: 2.5, opacity: 0.9, dashArray: '2 9', lineCap: 'round', className: 'ruta-animada'
+      }).addTo(state.map);
+    }
+    if (puntos.length) state.map.fitBounds(puntos, { padding: [70, 70], maxZoom: 15 });
   }
 
   function actualizarPin(idOpen) {
     var el = document.getElementById('pin-' + idOpen);
-    if (el) el.className = 'pin-emoji ' + claseLike(idOpen);
+    if (!el) return;
+    el.className = clasePin(idOpen);
+    el.innerHTML = '<span>' + contenidoPin(idOpen, indexDe(idOpen)) + '</span>';
+  }
+
+  function miniMapa(lat, lon) {
+    var el = document.getElementById('ficha-mini-mapa');
+    el.classList.toggle('vacio', !(lat && lon));
+    if (!lat || !lon) return;
+    if (!state.mini) {
+      state.mini = L.map(el, {
+        zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
+        doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false
+      });
+      L.tileLayer(TILES.satelite[0], { maxZoom: 19 }).addTo(state.mini);
+      state.miniPin = L.marker([lat, lon], {
+        interactive: false,
+        icon: L.divIcon({ className: '', html: '<div class="mini-pin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+      }).addTo(state.mini);
+    }
+    state.mini.invalidateSize();
+    state.mini.setView([lat, lon], 18, { animate: false });
+    state.mini.panBy([0, 40], { animate: false });
+    state.miniPin.setLatLng([lat, lon]);
   }
 
   function abrirFicha(idOpen) {
-    var sitio = state.sitios.filter(function (s) { return s['ID OPEN'] === idOpen; })[0];
+    var i = indexDe(idOpen);
+    var sitio = state.sitios[i];
     if (!sitio) return;
+    var previo = state.fichaActivaId;
     state.fichaActivaId = idOpen;
+    if (previo && previo !== idOpen) actualizarPin(previo);
+    actualizarPin(idOpen);
 
+    document.getElementById('ficha-parada').textContent = 'Parada ' + (i + 1) + ' de ' + state.sitios.length;
     document.getElementById('ficha-id').textContent = idOpen;
-    document.getElementById('ficha-subtitulo').textContent =
-      [sitio['Medio'], sitio['Soporte'], sitio['Vista']].filter(Boolean).join(' · ');
+    document.getElementById('ficha-subtitulo').textContent = medioDe(sitio);
+
+    var stats = [];
+    var trafico = TRAFICO[idOpen];
+    if (trafico) {
+      stats.push({ n: trafico.impactos_dia, l: 'Impactos / día', destacado: true });
+      stats.push({ n: trafico.vehiculos_dia, l: 'Vehículos / día' });
+    }
+    var m2 = parseFloat(sitio['Total M2']);
+    if (m2) stats.push({ n: m2, dec: m2 % 1 ? 1 : 0, l: 'm² de exhibición' });
+    var usaMedidas = sitio['Base'] && sitio['Altura'];
+    if (usaMedidas) stats.push({ txt: sitio['Base'] + ' × ' + sitio['Altura'] + ' m', l: 'Base × altura' });
+    var cajaStats = document.getElementById('ficha-stats');
+    cajaStats.innerHTML = stats.slice(0, 3).map(function (s) {
+      var valor = s.txt != null ? esc(s.txt) : '0';
+      var data = s.txt != null ? '' : ' data-n="' + s.n + '" data-dec="' + (s.dec || 0) + '"';
+      return '<div class="stat' + (s.destacado ? ' destacado' : '') + '"><b' + data + '>' + valor + '</b><span>' + s.l + '</span></div>';
+    }).join('');
+    contarNumeros(cajaStats);
+
+    var dir = direccionDe(sitio);
+    document.getElementById('ficha-domicilio').innerHTML = dir ? SVG_UBICACION + '<span>' + esc(dir) + '</span>' : '';
 
     var specs = [
-      ['Domicilio', sitio['Domicilio'] || sitio['Referencia']],
-      ['Ciudad', sitio['Ciudad o Localidad']],
       ['Material', sitio['Material']],
-      ['Base', sitio['Base']],
-      ['Altura', sitio['Altura']],
-      ['Total M2', sitio['Total M2']],
-      ['# de Medios', sitio['# de Medios']],
-      ['Vigencia', sitio['Vigencia']]
-    ].filter(function (p) { return p[1]; });
-
-    document.getElementById('ficha-specs').innerHTML = specs.map(function (p) {
-      return '<div class="spec"><b>' + p[0] + '</b>' + p[1] + '</div>';
+      ['# de medios', sitio['# de Medios']],
+      ['Vigencia', fechaLegible(sitio['Vigencia'])]
+    ];
+    if (!usaMedidas) specs.push(['Base', sitio['Base']], ['Altura', sitio['Altura']]);
+    document.getElementById('ficha-specs').innerHTML = specs.filter(function (p) { return p[1]; }).map(function (p) {
+      return '<div class="spec"><b>' + p[0] + '</b>' + esc(p[1]) + '</div>';
     }).join('');
 
     var linkPdf = document.getElementById('ficha-pdf-link');
-    if (sitio['URL']) {
-      linkPdf.href = sitio['URL'];
-      linkPdf.style.display = 'block';
-    } else {
-      linkPdf.style.display = 'none';
-    }
-
-    var trafico = TRAFICO[idOpen];
-    var cajaTrafico = document.getElementById('ficha-trafico');
-    if (trafico) {
-      cajaTrafico.style.display = 'block';
-      cajaTrafico.innerHTML = '<b>' + Number(trafico.impactos_dia).toLocaleString('es-MX') + ' impactos/día</b>' +
-        Number(trafico.vehiculos_dia).toLocaleString('es-MX') + ' vehículos/día estimados en esta vialidad';
-    } else {
-      cajaTrafico.style.display = 'none';
-    }
+    linkPdf.hidden = !sitio['URL'];
+    if (sitio['URL']) linkPdf.href = sitio['URL'];
+    var lat = parseFloat(sitio['Latitud']);
+    var lon = parseFloat(sitio['Longitud']);
+    var linkRuta = document.getElementById('ficha-como-llegar');
+    linkRuta.hidden = !(lat && lon);
+    linkRuta.href = 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon;
 
     var r = state.respuestas[idOpen] || {};
     document.getElementById('ficha-notas').value = r.notas || '';
-    var estado = estadoDe(idOpen);
-    document.getElementById('btn-like').classList.toggle('sel', estado === 'like');
-    document.getElementById('btn-dislike').classList.toggle('sel', estado === 'dislike');
-    document.getElementById('btn-duda').classList.toggle('sel', estado === 'duda');
+    document.getElementById('notas-estado').textContent = '';
+    marcarBotones(estadoDe(idOpen));
+    actualizarSiguiente();
 
     document.getElementById('ficha-overlay').classList.add('active');
+    document.getElementById('ficha-card').scrollTop = 0;
+    setTimeout(function () { miniMapa(lat, lon); }, 30);
+    if (lat && lon && state.map && !document.getElementById('lista-sitios').classList.contains('active')) {
+      state.map.flyTo([lat, lon], Math.max(state.map.getZoom(), 15), { duration: 0.8 });
+    }
   }
 
   function cerrarFicha() {
+    var previo = state.fichaActivaId;
     document.getElementById('ficha-overlay').classList.remove('active');
     state.fichaActivaId = null;
+    if (previo) actualizarPin(previo);
   }
 
-  function marcarLike(valor) {
+  function contarNumeros(cont) {
+    cont.querySelectorAll('[data-n]').forEach(function (el) {
+      var fin = parseFloat(el.getAttribute('data-n'));
+      var dec = Number(el.getAttribute('data-dec'));
+      var inicio = null;
+      function paso(t) {
+        if (!inicio) inicio = t;
+        var p = Math.min(1, (t - inicio) / 900);
+        var e = 1 - Math.pow(1 - p, 3);
+        el.textContent = (fin * e).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        if (p < 1) requestAnimationFrame(paso);
+      }
+      requestAnimationFrame(paso);
+    });
+  }
+
+  function marcarBotones(estado) {
+    document.getElementById('btn-like').classList.toggle('sel', estado === 'like');
+    document.getElementById('btn-dislike').classList.toggle('sel', estado === 'dislike');
+    document.getElementById('btn-duda').classList.toggle('sel', estado === 'duda');
+  }
+
+  function celebrar(btn, valor) {
+    btn.classList.remove('pop');
+    void btn.offsetWidth;
+    btn.classList.add('pop');
+    if (valor !== true) return;
+    var r = btn.getBoundingClientRect();
+    for (var k = 0; k < 12; k++) {
+      var h = document.createElement('div');
+      h.className = 'corazon-vuela';
+      h.innerHTML = SVG_CORAZON;
+      h.style.color = ['#42E86F', '#d6c5a3', '#F274AC'][k % 3];
+      h.style.left = (r.left + r.width / 2) + 'px';
+      h.style.top = (r.top + r.height / 2) + 'px';
+      var ang = (-90 + (Math.random() * 140 - 70)) * Math.PI / 180;
+      var dist = 70 + Math.random() * 110;
+      h.style.setProperty('--x', (Math.cos(ang) * dist) + 'px');
+      h.style.setProperty('--y', (Math.sin(ang) * dist) + 'px');
+      h.style.animationDelay = (k * 20) + 'ms';
+      document.body.appendChild(h);
+      setTimeout(h.remove.bind(h), 1300);
+    }
+  }
+
+  function marcarLike(valor, btn) {
     var idOpen = state.fichaActivaId;
     if (!idOpen) return;
     var actual = state.respuestas[idOpen] || {};
     var nuevo = actual.like === valor ? '' : valor; // tocar otra vez quita la marca
     state.respuestas[idOpen] = { like: nuevo, notas: actual.notas || '' };
 
-    document.getElementById('btn-like').classList.toggle('sel', nuevo === true);
-    document.getElementById('btn-dislike').classList.toggle('sel', nuevo === false);
-    document.getElementById('btn-duda').classList.toggle('sel', nuevo === 'duda');
+    if (nuevo !== '') celebrar(btn, nuevo);
+    marcarBotones(estadoDe(idOpen));
     actualizarPin(idOpen);
     renderPerfil();
     actualizarProgreso();
     renderLista();
+    actualizarSiguiente();
 
     apiPost('guardarRespuesta', {
       recorrido_id: state.recorridoId, id_open: idOpen, like: nuevo,
-      notas: state.respuestas[idOpen].notas, autor: state.autor
+      notas: state.respuestas[idOpen].notas, autor: state.autor || 'Invitado'
     }).catch(function (err) { toast('No se guardó: ' + err.message); });
   }
 
@@ -378,60 +528,96 @@
     var actual = state.respuestas[idOpen] || {};
     state.respuestas[idOpen] = { like: actual.like, notas: texto };
     apiPost('guardarRespuesta', {
-      recorrido_id: state.recorridoId, id_open: idOpen, notas: texto, autor: state.autor
+      recorrido_id: state.recorridoId, id_open: idOpen, notas: texto, autor: state.autor || 'Invitado'
+    }).then(function () {
+      if (state.fichaActivaId === idOpen) document.getElementById('notas-estado').textContent = 'Guardado ✓';
     }).catch(function (err) { toast('No se guardó: ' + err.message); });
+  }
+
+  // La siguiente parada pendiente despues de la actual (dando la vuelta); si ya no hay, toca finalizar.
+  function proximaPendiente() {
+    var i = indexDe(state.fichaActivaId);
+    for (var k = 1; k <= state.sitios.length; k++) {
+      var s = state.sitios[(i + k) % state.sitios.length];
+      if (s['ID OPEN'] !== state.fichaActivaId && !estadoDe(s['ID OPEN'])) return s['ID OPEN'];
+    }
+    return null;
+  }
+
+  function actualizarSiguiente() {
+    var btn = document.getElementById('btn-siguiente');
+    var prox = proximaPendiente();
+    btn.innerHTML = prox ? 'Siguiente parada <span>›</span>' : 'Finalizar recorrido <span>›</span>';
+    btn.classList.toggle('listo', estadoDe(state.fichaActivaId) !== '');
+  }
+
+  function siguienteParada() {
+    var prox = proximaPendiente();
+    if (prox) abrirFicha(prox);
+    else finalizarRecorrido();
   }
 
   // ---------- Perfil de gusto en vivo ----------
 
-  function renderPerfil() {
+  function calcularPerfil() {
     var cuentas = {};
     state.sitios.forEach(function (sitio) {
-      var r = state.respuestas[sitio['ID OPEN']];
-      if (!r || !(r.like === true || r.like === 'true')) return;
+      if (estadoDe(sitio['ID OPEN']) !== 'like') return;
       [sitio['Categorías '] || sitio['Tipo Categoría'], sitio['Vista'], sitio['Medio']].forEach(function (tag) {
         if (!tag) return;
         cuentas[tag] = (cuentas[tag] || 0) + 1;
       });
     });
-    var top = Object.keys(cuentas).sort(function (a, b) { return cuentas[b] - cuentas[a]; }).slice(0, 6);
-    var cont = document.getElementById('perfil-bar');
-    if (!top.length) {
-      cont.innerHTML = '<span class="perfil-chip">Dale ❤️ a los sitios que te gusten…</span>';
-      return;
-    }
-    cont.innerHTML = '<span class="perfil-chip">Te gusta:</span>' +
-      top.map(function (t) { return '<span class="perfil-chip">' + t + '</span>'; }).join('');
+    return Object.keys(cuentas).sort(function (a, b) { return cuentas[b] - cuentas[a]; }).slice(0, 6);
   }
 
+  function renderPerfil() {
+    var top = calcularPerfil();
+    var cont = document.getElementById('perfil-bar');
+    if (!top.length) {
+      cont.innerHTML = '<span class="perfil-label">Tu perfil</span><span class="perfil-vacio">Califica los sitios y aquí verás lo que más te gusta</span>';
+      return;
+    }
+    cont.innerHTML = '<span class="perfil-label">Te gusta</span>' +
+      top.map(function (t) { return '<span class="perfil-chip">' + esc(t) + '</span>'; }).join('');
+  }
+
+  var CIRCUNFERENCIA = 2 * Math.PI * 19;
+
   function actualizarProgreso() {
+    var total = state.sitios.length;
     var vistos = state.sitios.filter(function (s) { return estadoDe(s['ID OPEN']) !== ''; }).length;
-    document.getElementById('progreso-top').textContent = vistos + ' de ' + state.sitios.length + ' sitios vistos';
+    document.getElementById('progreso-top').textContent = vistos + '/' + total;
+    var p = total ? vistos / total : 0;
+    document.getElementById('progreso-anillo').style.strokeDashoffset = CIRCUNFERENCIA * (1 - p);
   }
 
   // ---------- Lista de sitios (alterna con el mapa) ----------
 
-  function toggleLista() {
-    var lista = document.getElementById('lista-sitios');
-    var mapa = document.getElementById('map');
-    var activa = lista.classList.toggle('active');
-    mapa.style.display = activa ? 'none' : 'block';
-    document.getElementById('btn-ver-lista').textContent = activa ? '🗺️ Mapa' : '📋 Lista';
-    if (activa) {
-      renderLista();
-      if (state.map) setTimeout(function () { state.map.invalidateSize(); }, 50);
-    }
+  function setVista(vista) {
+    var esLista = vista === 'lista';
+    document.querySelectorAll('.segmento button').forEach(function (b) {
+      b.classList.toggle('activo', b.getAttribute('data-vista') === vista);
+    });
+    document.getElementById('lista-sitios').classList.toggle('active', esLista);
+    document.getElementById('map').style.display = esLista ? 'none' : '';
+    document.getElementById('btn-satelite').classList.toggle('oculto', esLista);
+    if (esLista) renderLista();
+    else if (state.map) setTimeout(function () { state.map.invalidateSize(); }, 50);
   }
 
   function renderLista() {
     var cont = document.getElementById('lista-sitios');
     if (!cont.classList.contains('active')) return;
-    cont.innerHTML = state.sitios.map(function (s) {
+    cont.innerHTML = state.sitios.map(function (s, i) {
       var idOpen = s['ID OPEN'];
-      return '<div class="lista-item" data-id="' + idOpen + '">' +
-        '<span class="estado-icono">' + iconoEstado(idOpen) + '</span>' +
-        '<span><span class="info-id">' + idOpen + ' — ' + [s['Medio'], s['Soporte'], s['Vista']].filter(Boolean).join(' · ') + '</span>' +
-        '<div class="info-dir">' + (s['Domicilio'] || s['Referencia'] || '') + ', ' + (s['Ciudad o Localidad'] || '') + '</div></span>' +
+      var estado = estadoDe(idOpen);
+      return '<div class="lista-item ' + estado + '" data-id="' + esc(idOpen) + '" style="animation-delay:' + (i * 40) + 'ms">' +
+        '<div class="lista-num">' + contenidoPin(idOpen, i) + '</div>' +
+        '<div class="lista-info"><div class="info-id">' + esc(idOpen) + '</div>' +
+        '<div class="info-medio">' + esc(medioDe(s)) + '</div>' +
+        '<div class="info-dir">' + esc(direccionDe(s)) + '</div></div>' +
+        '<div class="lista-estado ' + estado + '">' + ETIQUETA_ESTADO[estado] + '</div>' +
         '</div>';
     }).join('');
     cont.querySelectorAll('.lista-item').forEach(function (item) {
@@ -442,15 +628,19 @@
   // ---------- Cierre / resumen ----------
 
   var GRUPOS_RESUMEN = [
-    { key: 'like', clase: 'like', titulo: '❤️ Les gustó', vacio: 'Ningún sitio quedó marcado con like.' },
-    { key: 'duda', clase: 'duda', titulo: '🤔 Lo están pensando', vacio: 'Ningún sitio quedó en duda.' },
-    { key: 'dislike', clase: 'dislike', titulo: '👎 No les gustó', vacio: 'Ningún sitio quedó descartado.' }
+    { key: 'like', titulo: 'Les gustó', icono: SVG_CORAZON, vacio: 'Ningún sitio quedó marcado con me gusta.' },
+    { key: 'duda', titulo: 'Lo están pensando', icono: '?', vacio: 'Ningún sitio quedó en duda.' },
+    { key: 'dislike', titulo: 'Descartados', icono: SVG_X, vacio: 'Ningún sitio quedó descartado.' }
   ];
 
   function finalizarRecorrido() {
+    cerrarFicha();
     apiPost('finalizarRecorrido', { recorrido_id: state.recorridoId }).catch(function () {});
 
-    document.getElementById('resumen-cliente').textContent = document.getElementById('nombre-cliente-top').textContent;
+    document.getElementById('resumen-cliente').textContent = state.nombreCliente || '';
+    document.getElementById('resumen-fecha').textContent = new Date().toLocaleDateString('es-MX', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
 
     var porGrupo = { like: [], duda: [], dislike: [] };
     state.sitios.forEach(function (s) {
@@ -458,27 +648,42 @@
       if (porGrupo[estado]) porGrupo[estado].push(s);
     });
 
+    document.getElementById('resumen-stats').innerHTML = GRUPOS_RESUMEN.map(function (g) {
+      return '<div class="rstat ' + g.key + '"><b data-n="' + porGrupo[g.key].length + '" data-dec="0">0</b><span>' + g.titulo + '</span></div>';
+    }).join('');
+
+    var perfil = calcularPerfil();
+    document.getElementById('resumen-perfil').innerHTML = perfil.length
+      ? '<span class="perfil-label">Su perfil</span>' + perfil.map(function (t) { return '<span class="perfil-chip">' + esc(t) + '</span>'; }).join('')
+      : '';
+
     document.getElementById('resumen-contenido').innerHTML = GRUPOS_RESUMEN.map(function (g) {
       var sitios = porGrupo[g.key];
       var cuerpo = sitios.length
-        ? sitios.map(function (s) { return tarjetaResumen(s, g.clase); }).join('')
+        ? sitios.map(function (s) { return tarjetaResumen(s, g.key); }).join('')
         : '<div class="resumen-vacio">' + g.vacio + '</div>';
       return '<div class="resumen-grupo">' +
-        '<div class="resumen-grupo-header ' + g.clase + '">' + g.titulo + '<span class="n">' + sitios.length + '</span></div>' +
-        cuerpo +
-        '</div>';
+        '<div class="resumen-grupo-header ' + g.key + '"><span class="ico">' + g.icono + '</span>' + g.titulo +
+        '<span class="n">' + sitios.length + '</span></div>' + cuerpo + '</div>';
     }).join('');
 
     showView('view-resumen');
+    document.querySelector('#view-resumen .resumen-wrap').scrollTop = 0;
+    contarNumeros(document.getElementById('resumen-stats'));
   }
 
-  function tarjetaResumen(s, clase) {
+  function tarjetaResumen(s, estado) {
     var r = state.respuestas[s['ID OPEN']] || {};
-    return '<div class="resumen-sitio ' + clase + '">' +
-      '<div class="id">' + s['ID OPEN'] + ' — ' + [s['Medio'], s['Soporte'], s['Vista']].filter(Boolean).join(' · ') + '</div>' +
-      '<div class="dir">' + (s['Domicilio'] || s['Referencia'] || '') + ', ' + (s['Ciudad o Localidad'] || '') + '</div>' +
-      (r.notas ? '<div class="notas-txt">“' + r.notas + '”</div>' : '') +
-      '</div>';
+    var i = indexDe(s['ID OPEN']);
+    return '<div class="resumen-sitio ' + estado + '">' +
+      '<div class="lista-num">' + (i + 1) + '</div>' +
+      '<div class="lista-info">' +
+      '<div class="id">' + esc(s['ID OPEN']) + '</div>' +
+      '<div class="medio">' + esc(medioDe(s)) + '</div>' +
+      '<div class="dir">' + esc(direccionDe(s)) + '</div>' +
+      (r.notas ? '<div class="notas-txt">“' + esc(r.notas) + '”</div>' : '') +
+      (s['URL'] ? '<a href="' + esc(s['URL']) + '" target="_blank" rel="noopener">Ver ficha técnica ›</a>' : '') +
+      '</div></div>';
   }
 
   function debounce(fn, ms) {

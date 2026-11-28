@@ -8,7 +8,7 @@
 <link rel="preload" as="image" href="assets/minerva.jpg">
 <meta name="theme-color" content="#001f33">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="css/styles.css?v=20261128c">
+<link rel="stylesheet" href="css/styles.css?v=20261128e">
 </head>
 <body>
 <div id="splash">
@@ -82,32 +82,60 @@
 
   <!-- ===================== VISTA: RECORRIDO (mapa + swipe en campo) ===================== -->
   <div class="view" id="view-recorrido">
-    <div class="topbar">
-      <div>
-        <div id="nombre-cliente-top" style="font-weight:700;"></div>
-        <div class="progreso" id="progreso-top">0 de 0 sitios vistos</div>
+    <header class="rec-top">
+      <div class="rec-top-izq">
+        <img src="assets/open-logo.png" alt="OPEN" class="rec-logo">
+        <div class="rec-titulos">
+          <div class="rec-eyebrow">Recorrido</div>
+          <div class="rec-cliente" id="nombre-cliente-top"></div>
+        </div>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button class="ghost" id="btn-ver-lista">📋 Lista</button>
-        <button class="ghost" id="btn-finalizar">Finalizar</button>
+      <div class="rec-progreso" title="Sitios calificados">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="pista" cx="22" cy="22" r="19"></circle>
+          <circle class="avance" id="progreso-anillo" cx="22" cy="22" r="19"></circle>
+        </svg>
+        <span id="progreso-top">0/0</span>
+      </div>
+    </header>
+    <div class="perfil-bar" id="perfil-bar"></div>
+    <div class="rec-cuerpo">
+      <div id="map"></div>
+      <div id="lista-sitios" class="lista-sitios"></div>
+      <div class="rec-controles">
+        <div class="segmento" role="tablist">
+          <button class="activo" data-vista="mapa">Mapa</button>
+          <button data-vista="lista">Lista</button>
+        </div>
+        <button class="chip-glass" id="btn-satelite">Satélite</button>
+      </div>
+      <button class="fab-finalizar no-print" id="btn-finalizar">Finalizar recorrido</button>
+      <div class="rec-cargando" id="rec-cargando">
+        <img src="assets/open-logo.png" alt="">
+        <div>Preparando tu recorrido…</div>
       </div>
     </div>
-    <div class="perfil-bar" id="perfil-bar"></div>
-    <div id="map"></div>
-    <div id="lista-sitios" class="lista-sitios"></div>
-    <button class="fab-finalizar no-print" id="btn-finalizar-fab" onclick="document.getElementById('btn-finalizar').click()">🏁 Finalizar recorrido</button>
   </div>
 
   <!-- ===================== VISTA: RESUMEN / cierre ===================== -->
   <div class="view" id="view-resumen">
-    <div class="topbar">
-      <img src="assets/open-logo.png" alt="OPEN">
-      <span>Resumen del recorrido</span>
-    </div>
     <div class="resumen-wrap">
-      <h2 class="resumen-titulo">Recorrido de <span id="resumen-cliente"></span></h2>
-      <div id="resumen-contenido"></div>
-      <button class="btn-primary no-print" id="btn-imprimir">Imprimir / Guardar como PDF</button>
+      <section class="resumen-hero">
+        <img src="assets/open-logo.png" alt="OPEN" class="resumen-logo">
+        <div class="rec-eyebrow">Resumen del recorrido</div>
+        <h2 class="resumen-titulo" id="resumen-cliente"></h2>
+        <div class="resumen-fecha" id="resumen-fecha"></div>
+        <div class="resumen-stats" id="resumen-stats"></div>
+        <div class="resumen-perfil" id="resumen-perfil"></div>
+      </section>
+      <div class="resumen-cuerpo">
+        <div id="resumen-contenido"></div>
+        <div class="resumen-acciones no-print">
+          <button class="btn-oro" id="btn-imprimir">Guardar como PDF</button>
+          <button class="btn-contorno" id="btn-volver-mapa">Volver al mapa</button>
+        </div>
+        <div class="resumen-firma">OPEN · Abre la ciudad a tu marca.</div>
+      </div>
     </div>
   </div>
 
@@ -115,28 +143,70 @@
 
 <!-- Ficha tecnica (bottom sheet) -->
 <div id="ficha-overlay">
-  <div class="ficha-card">
-    <button class="cerrar" id="btn-cerrar-ficha">✕</button>
-    <h3 id="ficha-id"></h3>
-    <div class="subtitulo" id="ficha-subtitulo"></div>
-    <div class="trafico-box" id="ficha-trafico" style="display:none;"></div>
-    <a id="ficha-pdf-link" href="#" target="_blank" rel="noopener" class="btn-secondary" style="display:none; margin-bottom:12px;">📄 Ver ficha técnica completa (foto + specs)</a>
-    <div class="specs-grid" id="ficha-specs"></div>
-    <label style="font-size:12px;color:#6b7a85;">Notas del cliente</label>
-    <textarea class="notas" id="ficha-notas" placeholder="¿Qué te pareció este sitio?"></textarea>
-    <div class="swipe-actions">
-      <button class="btn-swipe btn-dislike" id="btn-dislike">👎 No</button>
-      <button class="btn-swipe btn-duda" id="btn-duda">🤔 Lo pienso</button>
-      <button class="btn-swipe btn-like" id="btn-like">❤️ Me gusta</button>
+  <div class="ficha-card" id="ficha-card">
+    <div class="ficha-hero">
+      <div id="ficha-mini-mapa"></div>
+      <div class="ficha-hero-velo"></div>
+      <div class="ficha-handle"></div>
+      <button class="cerrar" id="btn-cerrar-ficha" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="ficha-hero-texto">
+        <div class="ficha-parada" id="ficha-parada"></div>
+        <h3 id="ficha-id"></h3>
+        <div class="subtitulo" id="ficha-subtitulo"></div>
+      </div>
     </div>
+    <div class="ficha-cuerpo">
+      <div class="ficha-stats" id="ficha-stats"></div>
+      <div class="ficha-domicilio" id="ficha-domicilio"></div>
+      <div class="specs-grid" id="ficha-specs"></div>
+      <div class="ficha-links">
+        <a id="ficha-pdf-link" href="#" target="_blank" rel="noopener" class="btn-contorno">Ficha técnica</a>
+        <a id="ficha-como-llegar" href="#" target="_blank" rel="noopener" class="btn-contorno">Cómo llegar</a>
+      </div>
+      <label class="ficha-label" for="ficha-notas">Tus notas <span id="notas-estado"></span></label>
+      <textarea class="notas" id="ficha-notas" placeholder="¿Qué te pareció este sitio?"></textarea>
+      <div class="swipe-actions">
+        <div class="swipe-col">
+          <button class="btn-swipe btn-dislike" id="btn-dislike" aria-label="No me gusta">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+          <span>No</span>
+        </div>
+        <div class="swipe-col">
+          <button class="btn-swipe btn-duda" id="btn-duda" aria-label="Lo pienso">?</button>
+          <span>Lo pienso</span>
+        </div>
+        <div class="swipe-col">
+          <button class="btn-swipe btn-like" id="btn-like" aria-label="Me gusta">
+            <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.6-4.6-9.5-9.3C1 7.6 3.3 4 6.8 4c2 0 3.5 1.1 5.2 3.1C13.7 5.1 15.2 4 17.2 4c3.5 0 5.8 3.6 4.3 7.2-1.9 4.7-9.5 9.3-9.5 9.3z"/></svg>
+          </button>
+          <span>Me gusta</span>
+        </div>
+      </div>
+      <button class="btn-siguiente" id="btn-siguiente">Siguiente parada <span>›</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Nombre de quien califica -->
+<div id="modal-nombre">
+  <div class="modal-card">
+    <img src="assets/open-logo.png" alt="" class="modal-logo">
+    <div class="rec-eyebrow">Bienvenido al recorrido</div>
+    <h3>¿Cómo te llamas?</h3>
+    <p>Así sabremos de quién es cada nota.</p>
+    <input type="text" id="input-nombre" placeholder="Tu nombre" autocomplete="name">
+    <button class="btn-oro" id="btn-nombre">Comenzar</button>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="js/config.js?v=20261128c"></script>
-<script src="js/trafico_piloto.js?v=20261128c"></script>
-<script src="js/app.js?v=20261128c"></script>
+<script src="js/config.js?v=20261128e"></script>
+<script src="js/trafico_piloto.js?v=20261128e"></script>
+<script src="js/app.js?v=20261128e"></script>
 </body>
 </html>
