@@ -163,8 +163,24 @@ html, body {
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 @keyframes contenido-sale { to { opacity: 0; transform: translateY(-24px); } }
 
+.splash-fondo { display: none; }
+/* Pantallas horizontales: la foto vertical completa al centro y el mismo atardecer desenfocado a los lados */
+@media (min-aspect-ratio: 4/5) {
+  .splash-fondo {
+    display: block; position: absolute; inset: -60px;
+    background: url('../assets/minerva.jpg') 50% 35% / cover no-repeat;
+    filter: blur(34px) brightness(0.6) saturate(1.15);
+    animation: aparece-suave 2s ease both;
+  }
+  .splash-foto {
+    inset: 0 auto; left: 50%; width: 66.67vh; margin-left: -33.33vh;
+    background-position: 50% 0; background-size: cover;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  }
+}
+@keyframes aparece-suave { from { opacity: 0; } to { opacity: 1; } }
 @media (min-width: 768px) {
-  .splash-foto { background-position: 50% 30%; }
   .splash-logo-wrap, .splash-logo { width: 120px; height: 120px; }
   .splash-titulo { font-size: 38px; }
 }
