@@ -253,7 +253,12 @@
     document.getElementById('ficha-overlay').addEventListener('click', function (e) {
       if (e.target.id === 'ficha-overlay') cerrarFicha();
     });
-    document.addEventListener('keyup', function (e) { if (e.key === 'Escape') cerrarFicha(); });
+    document.addEventListener('keyup', function (e) {
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('toma').classList.contains('activo')) cerrarToma();
+      else cerrarFicha();
+    });
+    initToma();
     document.getElementById('btn-like').addEventListener('click', function () { marcarLike(true, this); });
     document.getElementById('btn-dislike').addEventListener('click', function () { marcarLike(false, this); });
     document.getElementById('btn-duda').addEventListener('click', function () { marcarLike('duda', this); });
@@ -555,6 +560,134 @@
     var prox = proximaPendiente();
     if (prox) abrirFicha(prox);
     else finalizarRecorrido();
+  }
+
+  // ---------- Toma de dron ----------
+  // Las fichas del Inventario son PDFs en Drive compartidos con liga; Drive genera una imagen
+  // de la primera pagina. La foto del sitio ocupa la franja superior de esa plantilla de OPEN.
+
+  var VUELO_MS = 2600;
+  var ESPERA_MS = 550;
+
+  function driveIdDe(url) {
+    var m = String(url || '').match(/(?:\/d\/|[?&]id=)([-\w]{20,})/);
+    return m ? m[1] : null;
+  }
+
+  function initToma() {
+    document.getElementById('btn-volar').addEventListener('click', function (e) { e.stopPropagation(); volarAlSitio(); });
+    document.querySelector('.ficha-hero').addEventListener('click', function (e) {
+      if (!e.target.closest('.cerrar')) volarAlSitio();
+    });
+    document.getElementById('toma-cerrar').addEventListener('click', cerrarToma);
+    document.getElementById('toma-repetir').addEventListener('click', volarAlSitio);
+    document.getElementById('toma-ver-completa').addEventListener('click', function () {
+      document.getElementById('toma-foto').classList.add('completa');
+      document.getElementById('toma-foto').scrollTop = 0;
+    });
+    document.getElementById('toma-volver').addEventListener('click', function () {
+      document.getElementById('toma-foto').classList.remove('completa');
+    });
+  }
+
+  function volarAlSitio() {
+    var i = indexDe(state.fichaActivaId);
+    var sitio = state.sitios[i];
+    if (!sitio) return;
+    var lat = parseFloat(sitio['Latitud']);
+    var lon = parseFloat(sitio['Longitud']);
+    if (!lat || !lon) return;
+
+    var toma = document.getElementById('toma');
+    var token = state.tomaToken = (state.tomaToken || 0) + 1;
+    var sinMovimiento = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // La toma "sale" del recuadro de la vista aerea y se expande a pantalla completa.
+    var r = document.querySelector('.ficha-hero').getBoundingClientRect();
+    toma.className = '';
+    toma.style.transition = 'none';
+    toma.style.clipPath = 'inset(' + r.top + 'px ' + (innerWidth - r.right) + 'px ' + (innerHeight - r.bottom) + 'px ' + r.left + 'px round 26px)';
+    document.getElementById('toma-foto').classList.remove('completa');
+    toma.classList.add('activo');
+    void toma.offsetWidth;
+    toma.style.transition = '';
+    toma.style.clipPath = 'inset(0px 0px 0px 0px round 0px)';
+
+    if (!state.tomaMapa) {
+      state.tomaMapa = L.map('toma-mapa', {
+        zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false,
+        doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false, maxZoom: 20
+      });
+      L.tileLayer(TILES.satelite[0], { maxNativeZoom: 19, maxZoom: 20 }).addTo(state.tomaMapa);
+    }
+    state.tomaMapa.stop();
+    state.tomaMapa.invalidateSize();
+    state.tomaMapa.setView([lat, lon], 14, { animate: false });
+
+    document.getElementById('hud-coord').textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
+    document.getElementById('toma-parada').textContent = 'Parada ' + (i + 1) + ' de ' + state.sitios.length;
+    document.getElementById('toma-id').textContent = sitio['ID OPEN'];
+    document.getElementById('toma-dir').textContent = direccionDe(sitio);
+
+    var driveId = driveIdDe(sitio['URL']);
+    var img = document.getElementById('toma-img');
+    var src = driveId ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w1600' : '';
+    if (img.getAttribute('src') !== src) {
+      img.classList.remove('cargada');
+      img.onload = function () { img.classList.add('cargada'); };
+      img.onerror = function () {
+        if (token !== state.tomaToken) return;
+        toma.classList.remove('revelado');
+        toast('Esta ficha no tiene foto disponible.');
+      };
+      img.src = src;
+      document.getElementById('toma-img-completa').src = src;
+      document.getElementById('toma-foto-fondo').style.backgroundImage = src ? 'url("' + src + '")' : '';
+    }
+
+    function enTiempo(fn, ms) {
+      setTimeout(function () { if (token === state.tomaToken) fn(); }, ms);
+    }
+
+    if (sinMovimiento) {
+      state.tomaMapa.setView([lat, lon], 19, { animate: false });
+      toma.classList.add('volando', 'fijado');
+      if (src) enTiempo(function () { toma.classList.add('revelado'); }, 300);
+      return;
+    }
+
+    enTiempo(function () {
+      toma.classList.add('volando');
+      state.tomaMapa.flyTo([lat, lon], 19, { duration: VUELO_MS / 1000, easeLinearity: 0.15 });
+      animarHud(token);
+    }, ESPERA_MS);
+    enTiempo(function () { toma.classList.add('fijado'); }, ESPERA_MS + VUELO_MS);
+    if (src) enTiempo(function () { toma.classList.add('revelado'); }, ESPERA_MS + VUELO_MS + 800);
+  }
+
+  function animarHud(token) {
+    var alt = document.getElementById('hud-alt');
+    var zoom = document.getElementById('hud-zoom');
+    var reloj = document.getElementById('hud-tiempo');
+    var inicio = null;
+    function paso(t) {
+      if (token !== state.tomaToken) return;
+      if (!inicio) inicio = t;
+      var p = Math.min(1, (t - inicio) / VUELO_MS);
+      var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      alt.textContent = Math.round(1200 - 1160 * e).toLocaleString('es-MX') + ' m';
+      zoom.textContent = 'x' + (1 + 31 * e).toFixed(1);
+      var seg = Math.floor((t - inicio) / 1000);
+      reloj.textContent = '00:' + (seg < 10 ? '0' : '') + seg;
+      requestAnimationFrame(paso);
+    }
+    requestAnimationFrame(paso);
+  }
+
+  function cerrarToma() {
+    state.tomaToken = (state.tomaToken || 0) + 1;
+    if (state.tomaMapa) state.tomaMapa.stop();
+    document.getElementById('toma').className = '';
   }
 
   // ---------- Perfil de gusto en vivo ----------

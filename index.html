@@ -8,7 +8,7 @@
 <link rel="preload" as="image" href="assets/minerva.jpg">
 <meta name="theme-color" content="#001f33">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="css/styles.css?v=20261128f">
+<link rel="stylesheet" href="css/styles.css?v=20261130a">
 </head>
 <body>
 <div id="splash">
@@ -148,6 +148,9 @@
       <div id="ficha-mini-mapa"></div>
       <div class="ficha-hero-velo"></div>
       <div class="ficha-handle"></div>
+      <button class="hero-volar" id="btn-volar">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Ver toma
+      </button>
       <button class="cerrar" id="btn-cerrar-ficha" aria-label="Cerrar">
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
@@ -190,6 +193,50 @@
   </div>
 </div>
 
+<!-- Toma de dron: vuelo hacia el sitio y foto de la ficha -->
+<div id="toma">
+  <div id="toma-mapa"></div>
+  <div class="toma-hud">
+    <div class="hud-tercios"></div>
+    <div class="hud-esquinas"><i></i><i></i><i></i><i></i></div>
+    <div class="hud-mira"><span></span></div>
+    <div class="hud-top">
+      <span><i class="hud-punto"></i>REC <b id="hud-tiempo">00:00</b></span>
+      <span>DRON · OPEN</span>
+    </div>
+    <div class="hud-fijado">Objetivo fijado</div>
+    <div class="hud-bottom">
+      <div><small>Altitud</small><b id="hud-alt">1,200 m</b></div>
+      <div><small>Coordenadas</small><b id="hud-coord"></b></div>
+      <div><small>Zoom</small><b id="hud-zoom">x1.0</b></div>
+    </div>
+    <div class="hud-esri">Imagen © Esri</div>
+  </div>
+  <div class="toma-flash"></div>
+  <div class="toma-foto" id="toma-foto">
+    <div class="toma-foto-fondo" id="toma-foto-fondo"></div>
+    <div class="toma-foto-contenido">
+      <div class="toma-recorte"><img id="toma-img" alt="Foto del sitio"></div>
+      <div class="toma-info">
+        <div class="ficha-parada" id="toma-parada"></div>
+        <h3 id="toma-id"></h3>
+        <div class="toma-dir" id="toma-dir"></div>
+      </div>
+      <div class="toma-acciones">
+        <button class="btn-oro" id="toma-ver-completa">Ficha completa</button>
+        <button class="btn-contorno claro" id="toma-repetir">Repetir vuelo</button>
+      </div>
+    </div>
+    <div class="toma-completa">
+      <button class="btn-contorno claro" id="toma-volver">‹ Volver a la toma</button>
+      <img id="toma-img-completa" alt="Ficha técnica completa">
+    </div>
+  </div>
+  <button class="toma-cerrar" id="toma-cerrar" aria-label="Cerrar">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+
 <!-- Nombre de quien califica -->
 <div id="modal-nombre">
   <div class="modal-card">
@@ -205,8 +252,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="js/config.js?v=20261128f"></script>
-<script src="js/trafico_piloto.js?v=20261128f"></script>
-<script src="js/app.js?v=20261128f"></script>
+<script src="js/config.js?v=20261130a"></script>
+<script src="js/trafico_piloto.js?v=20261130a"></script>
+<script src="js/app.js?v=20261130a"></script>
 </body>
 </html>
